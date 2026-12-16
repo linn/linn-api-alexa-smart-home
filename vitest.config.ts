@@ -22,6 +22,13 @@ const shared = {
 
 export default defineConfig({
     test: {
+        // Not `enabled`: `npm test` stays as it was. `test:all` opts in with --coverage.
+        coverage: {
+            provider: 'v8',
+            reporter: ['text-summary', 'lcov'],
+            include: ['src/**/*.ts'],
+            reportsDirectory: 'coverage',
+        },
         projects: [
             { test: { ...shared, name: 'unit', include: ['test/*Test.ts'] } },
             { test: { ...shared, name: 'acceptance', include: ['test/acceptance/*Test.ts'] } },

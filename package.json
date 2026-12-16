@@ -13,6 +13,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
     "nock": "^15.0.7",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
@@ -21,7 +22,7 @@
     "build": "tsc",
     "test": "vitest run --project unit",
     "test:acceptance": "vitest run --project acceptance",
-    "test:all": "npm run typecheck && vitest run",
+    "test:all": "npm run typecheck && vitest run --coverage",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.test.json"

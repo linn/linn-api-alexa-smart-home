@@ -28,8 +28,10 @@ if [ "${TRAVIS_BRANCH}" = "master" ]; then
     export ENVIRONMENT=sys
   fi
   npm run test:all
+  ./scripts/upload-coverage.sh
   ./scripts/deploy.sh
 else
   echo BRANCH BUILD
   npm run test:all
+  ./scripts/upload-coverage.sh
 fi
