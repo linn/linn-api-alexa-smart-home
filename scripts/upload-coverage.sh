@@ -1,9 +1,11 @@
 #!/bin/bash
-# Uploads coverage/lcov.info to Codecov. The figure is informational and must never fail a build or block
-# a deploy: any failure to download, verify or upload warns and skips. The one error is a missing report
-# when a token is set - an empty report must never look like success.
+# Uploads coverage/lcov.info to Codecov. The figure is informational and must never fail or hang a build,
+# or block a deploy: any failure to download, verify or upload, and a stall (the whole stage is capped),
+# warns and skips with exit 0. The one error is a missing report when a token is set - an empty report
+# must never look like success.
 set -e
 
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 cd "$(dirname "${BASH_SOURCE[0]}")"
 cd ../
 
@@ -12,7 +14,8 @@ if [ -z "${CODECOV_TOKEN:-}" ]; then
   exit 0
 fi
 
-[ -f coverage/lcov.info ] \
+REPORT="$PWD/coverage/lcov.info"
+[ -f "$REPORT" ] \
   || { echo "coverage/lcov.info is missing - npm run test:all should have written it" >&2; exit 1; }
 
 # A pinned release, never /latest/. Its checksum file's signature is verified against Codecov's key,
@@ -21,18 +24,18 @@ fi
 # checksum file. Same pattern as linn/linn-web-app scripts/ci-install.sh.
 CODECOV_VERSION=v0.8.0
 CODECOV_FINGERPRINT=27034E7FDB850E0BBC2C62FF806BB28AED779869
-KEY="$PWD/scripts/codecov-public-key.asc"
-DIR=$(mktemp -d)
-trap 'rm -rf "$DIR"' EXIT
+ROOT="$PWD"
+KEY="$ROOT/scripts/codecov-public-key.asc"
 
-# Codecov is informational: no failure to download, verify or upload may fail the build or block the
-# deploy. Every failure warns and skips the upload with exit 0. errexit does not apply inside a function
-# called from an `if`, so every step here is checked explicitly and returns 1 on failure; the binary is
-# run only if the whole function returned 0, so an unverified uploader is never executed.
-fetch_and_verify_uploader() {
-  cd "$DIR" || return 1
+# download, verify, upload. Run under `timeout` from a child bash (below), where it is not inside an `if`,
+# so errexit applies; every step is also checked explicitly. The binary is run only after every check
+# passed, so an unverified uploader is never executed.
+stage() {
+  set -e
+  cd "$DIR"
   for f in codecov codecov.SHA256SUM codecov.SHA256SUM.sig; do
-    curl -fsSL --retry 3 --retry-all-errors "https://uploader.codecov.io/${CODECOV_VERSION}/linux/$f" -o "$f" || return 1
+    curl -fsSL --connect-timeout 10 --max-time 60 --retry 3 --retry-all-errors \
+      "https://uploader.codecov.io/${CODECOV_VERSION}/linux/$f" -o "$f" || return 1
   done
   export GNUPGHOME="$DIR/gnupg"
   mkdir -m 700 "$GNUPGHOME" || return 1
@@ -41,14 +44,21 @@ fetch_and_verify_uploader() {
   gpg --batch --verify codecov.SHA256SUM.sig codecov.SHA256SUM || return 1
   sha256sum -c codecov.SHA256SUM || return 1
   chmod +x codecov || return 1
+  # -Z: without it v0.8.0 exits 0 on an upload error, so the warning below could never fire. The token
+  # is read from CODECOV_TOKEN in the environment, not passed on the command line.
+  ./codecov -f "$REPORT" -R "$ROOT" -Z || return 1
 }
 
-if ! (fetch_and_verify_uploader); then
-  echo "warning: coverage upload skipped: the Codecov uploader could not be downloaded and verified" >&2
-  exit 0
+if [ "${1:-}" = "--stage" ]; then
+  stage
+  exit
 fi
 
-# The token goes through the environment (the uploader reads CODECOV_TOKEN), not the command line.
-"$DIR/codecov" upload-process -f coverage/lcov.info \
-  || echo "warning: the Codecov upload failed; coverage figures are informational" >&2
+DIR=$(mktemp -d)
+export DIR CODECOV_VERSION CODECOV_FINGERPRINT ROOT KEY REPORT
+trap 'rm -rf "$DIR"' EXIT
+
+if ! timeout 180 bash "$SELF" --stage; then
+  echo "warning: coverage upload skipped: the Codecov uploader could not be downloaded, verified or run, or timed out; coverage figures are informational" >&2
+fi
 exit 0
