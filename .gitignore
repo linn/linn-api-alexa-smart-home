@@ -45,6 +45,9 @@ api/index.html
 dist/
 package/
 
+# Written by `npm run test:all` (vitest --coverage).
+coverage/
+
 # Agent tool scratch — per-user, never committed (linn/linn-api-development#394)
 .serena/
 .chunkhound/
