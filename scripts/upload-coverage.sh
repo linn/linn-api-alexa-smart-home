@@ -15,8 +15,8 @@ if [ -z "${CODECOV_TOKEN:-}" ]; then
 fi
 
 REPORT="$PWD/coverage/lcov.info"
-[ -f "$REPORT" ] \
-  || { echo "coverage/lcov.info is missing - npm run test:all should have written it" >&2; exit 1; }
+[ -s "$REPORT" ] \
+  || { echo "coverage/lcov.info is missing or empty - npm run test:all should have written it" >&2; exit 1; }
 
 # A pinned release, never /latest/. Its checksum file's signature is verified against Codecov's key,
 # committed as scripts/codecov-public-key.asc rather than fetched from uploader.codecov.io, because a key
@@ -54,7 +54,7 @@ if [ "${1:-}" = "--stage" ]; then
   exit
 fi
 
-DIR=$(mktemp -d)
+DIR=$(mktemp -d) || { echo "warning: coverage upload skipped: no temporary directory" >&2; exit 0; }
 export DIR CODECOV_VERSION CODECOV_FINGERPRINT ROOT KEY REPORT
 trap 'rm -rf "$DIR"' EXIT
 
