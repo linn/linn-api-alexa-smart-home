@@ -29,7 +29,7 @@ trap 'rm -rf "$DIR"' EXIT
 download_uploader() (
   cd "$DIR"
   for f in codecov codecov.SHA256SUM codecov.SHA256SUM.sig; do
-    curl -fsSL --retry 3 --retry-all-errors "https://uploader.codecov.io/${CODECOV_VERSION}/linux/$f" -o "$f"
+    curl -fsSL --retry 3 --retry-all-errors "https://uploader.codecov.io/${CODECOV_VERSION}/linux/$f" -o "$f" || return 1
   done
 )
 
